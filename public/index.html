@@ -106,7 +106,7 @@ function card(g) {
   });
   chips.append(add);
 
-  const card = el('section', { className: 'card' }, el('h2', {}, g.name), el('p', { className: 'sub' }, [g.grouped ? `Gruppe · ${g.members.length} Lautsprecher` : 'Einzelner Lautsprecher', srcLabel(g.source)].filter(Boolean).join(' · ')), chips);
+  const card = el('section', { className: 'card' }, el('h2', {}, g.name), el('p', { className: 'sub' }, [g.grouped ? `Gruppe · ${g.members.length} Lautsprecher` : g.member ? 'Einzeln in der Gruppe' : 'Einzelner Lautsprecher', srcLabel(g.source)].filter(Boolean).join(' · ')), chips);
   for (const [k, label, lo, hi] of [...SLIDERS, ...(cur.sub != null ? [['sub', 'Sub', -15, 15]] : []), ...(cur.rear != null ? [['rear', 'Rears TV', -15, 15], ['rearMusic', 'Rears Musik', -15, 15]] : [])]) {
     const out = el('output', {}, String(cur[k]));
     const inp = el('input', { type: 'range', min: lo, max: hi, value: cur[k], ariaLabel: label });
@@ -123,7 +123,7 @@ function card(g) {
     sel.onchange = guard(async () => { await api('/api/auto/set', { key: g.key, source: src, presetId: sel.value || null }); });
     auto.append(el('label', { className: 'autorow' }, label, sel));
   }
-  card.append(auto);
+  if (!g.member) card.append(auto); // Automatik gilt für die ganze Gruppe
 
   const active = g.presets.find((p) => p.id === g.active);
   if (active) {

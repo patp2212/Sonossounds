@@ -25,9 +25,28 @@ const save = () => fs.writeFile(DATA, JSON.stringify(store, null, 2));
 const entry = (key) => (store[key] ??= { presets: DEFAULT_PRESETS(), active: null });
 // Quellen, bei denen automatisch ein Preset angewendet werden kann
 const AUTO_SOURCES = { tv: 'TV', radio: 'Radio', spotify: 'Spotify', linein: 'Line-in' };
-const groupKey = (g) => g.members.map((m) => m.name).sort().join(' + ');
+// Presets hängen an den Lautsprecher-IDs (UUID), nicht an den Raumnamen: Umbenennen in der Sonos-App ändert nichts.
+const groupKey = (g) => g.members.map((m) => m.id).sort().join('+');
+const nameKey = (g) => g.members.map((m) => m.name).sort().join(' + ');
+// Einmalige Umstellung: früher unter Raumnamen gespeicherte Presets wandern auf die IDs
+// Unberührter Standard-Eintrag (nur durch Anzeigen angelegt) darf überschrieben werden, angepasste nie
+const pristine = (e) => !e.active && !Object.keys(e.auto ?? {}).length && JSON.stringify(e.presets) === JSON.stringify(DEFAULT_PRESETS());
+function migrate(zones) {
+  let changed = false;
+  for (const g of zones) {
+    for (const [from, to] of [[nameKey(g), groupKey(g)], ...g.members.map((m) => [m.name, m.id])]) {
+      if (from !== to && store[from] && (!store[to] || pristine(store[to]))) { store[to] = store[from]; delete store[from]; changed = true; }
+    }
+  }
+  if (changed) save();
+}
 
 async function topology() {
+  const zones = await rawTopology();
+  migrate(zones);
+  return zones;
+}
+async function rawTopology() {
   if (useMock) return mock.topology();
   if (!seedIp) {
     const ips = await sonos.discover();
@@ -41,17 +60,25 @@ const applySettings = (g, s) => (useMock ? mock.apply(g, s) : sonos.applyToGroup
 
 async function describe() {
   const groups = await topology();
-  return Promise.all(groups.map(async (g) => {
+  const cards = await Promise.all(groups.map(async (g) => {
     const key = groupKey(g);
     const states = await Promise.all(g.members.map(readSpeaker));
     const coordState = states[Math.max(0, g.members.findIndex((m) => m.id === g.coordinator))];
     const volume = useMock ? await mock.readGroupVolume(g) : await sonos.readGroupVolume((g.members.find((m) => m.id === g.coordinator) ?? g.members[0]).ip);
     const { presets, active, auto = {} } = entry(key);
     const src = sources.get(key);
-    return { key, name: g.members.map((m) => m.name).join(' + '), members: g.members.map((m) => m.name), grouped: g.members.length > 1,
+    const group = { key, name: g.members.map((m) => m.name).join(' + '), members: g.members.map((m) => m.name), grouped: g.members.length > 1,
       current: { volume, bass: coordState.bass, treble: coordState.treble, loudness: coordState.loudness, sub: states.find((s) => s.sub != null)?.sub, rear: states.find((s) => s.rear != null)?.rear, rearMusic: states.find((s) => s.rearMusic != null)?.rearMusic }, presets, active, auto,
       source: src?.now ? { type: src.now, title: src.title } : null };
+    // Jeder Lautsprecher einer Gruppe zusätzlich einzeln (Schlüssel = Lautsprecher-ID, Presets wie beim Einzelraum)
+    const singles = g.members.length > 1 ? g.members.map((m, i) => {
+      const e = entry(m.id); const st = states[i];
+      return { key: m.id, name: m.name, members: [m.name], grouped: false, member: true,
+        current: { volume: st.volume, bass: st.bass, treble: st.treble, loudness: st.loudness, sub: st.sub, rear: st.rear, rearMusic: st.rearMusic }, presets: e.presets, active: e.active, auto: {}, source: null };
+    }) : [];
+    return { group, singles };
   }));
+  return [...cards.map((c) => c.group), ...cards.flatMap((c) => c.singles)];
 }
 // ── Quellen-Automatik ────────────────────────────────────────────────────────
 // Der Server fragt die Quelle jeder Gruppe ab und wendet bei einem Wechsel das zugeordnete Preset an.
@@ -86,9 +113,14 @@ export async function pollSources() {
 }
 
 async function findGroup(key) {
-  const g = (await topology()).find((x) => groupKey(x) === key);
-  if (!g) throw Object.assign(new Error('Gruppe nicht gefunden (Gruppierung geändert?)'), { status: 404 });
-  return g;
+  const all = await topology();
+  const g = all.find((x) => groupKey(x) === key);
+  if (g) return g;
+  for (const x of all) { // Lautsprecher innerhalb einer Gruppe einzeln ansprechen
+    const m = x.members.length > 1 && x.members.find((y) => y.id === key);
+    if (m) return { coordinator: m.id, members: [m], single: true };
+  }
+  throw Object.assign(new Error('Gruppe nicht gefunden (Gruppierung geändert?)'), { status: 404 });
 }
 
 const num = (v, lo, hi) => (v == null ? undefined : Math.min(hi, Math.max(lo, Math.round(Number(v)))));

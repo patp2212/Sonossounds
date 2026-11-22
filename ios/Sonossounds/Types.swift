@@ -24,7 +24,7 @@ struct Preset: Codable, Identifiable, Equatable, Hashable {
     }
 }
 
-/// Persistenz pro Gruppe (Schlüssel = Mitgliedernamen), gleiches Format wie presets.json der Webapp.
+/// Persistenz pro Gruppe (Schlüssel = Lautsprecher-IDs), gleiches Format wie presets.json der Webapp.
 struct GroupEntry: Codable {
     var presets: [Preset]
     var active: String?
@@ -60,6 +60,8 @@ struct GroupInfo: Identifiable, Equatable {
     var active: String?
     var auto: [String: String]
     var source: SourceInfo?
+    /// Lautsprecher einer Gruppe, einzeln steuerbar (Schlüssel = Raumname)
+    var isMember = false
     var id: String { key }
 }
 

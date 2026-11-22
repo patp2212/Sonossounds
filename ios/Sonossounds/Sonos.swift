@@ -19,8 +19,11 @@ struct Member: Hashable { var id: String; var name: String; var ip: String; var 
 struct ZoneGroup {
     var coordinator: String
     var members: [Member]
+    /// Ein einzelner Lautsprecher innerhalb einer Gruppe: Lautstärke gilt nur für ihn, nicht für die Gruppe.
+    var single = false
     var coord: Member { members.first { $0.id == coordinator } ?? members[0] }
-    var key: String { members.map(\.name).sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.joined(separator: " + ") }
+    /// Presets hängen an den Lautsprecher-IDs, nicht an den Raumnamen: Umbenennen in der Sonos-App ändert nichts.
+    var key: String { members.map(\.id).sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.joined(separator: "+") }
 }
 struct SpeakerState { var volume: Int; var bass: Int; var treble: Int; var loudness: Bool; var sub: Int?; var rear: Int?; var rearMusic: Int? }
 struct RawSource { var uri: String; var state: String; var title: String? }
@@ -145,7 +148,11 @@ func readGroupVolume(_ coordIp: String) async throws -> Int {
 }
 func applyToGroup(_ group: ZoneGroup, _ s: SoundSettings) async throws {
     var jobs: [() async throws -> Void] = []
-    if let v = s.volume { jobs.append { _ = try await soap(group.coord.ip, Sv.grc, "SetGroupVolume", inst + [("DesiredVolume", "\(clamp(v, 0, 100))")]) } }
+    if let v = s.volume {
+        let vol = "\(clamp(v, 0, 100))"
+        if group.single { jobs.append { _ = try await soap(group.coord.ip, Sv.rc, "SetVolume", inst + [("Channel", "Master"), ("DesiredVolume", vol)]) } }
+        else { jobs.append { _ = try await soap(group.coord.ip, Sv.grc, "SetGroupVolume", inst + [("DesiredVolume", vol)]) } }
+    }
     for m in group.members {
         if let b = s.bass { jobs.append { _ = try await soap(m.ip, Sv.rc, "SetBass", inst + [("DesiredBass", "\(clamp(b, -10, 10))")]) } }
         if let t = s.treble { jobs.append { _ = try await soap(m.ip, Sv.rc, "SetTreble", inst + [("DesiredTreble", "\(clamp(t, -10, 10))")]) } }

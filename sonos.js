@@ -97,7 +97,8 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, Math.round(Number(v))));
 export async function applyToGroup(group, s) {
   const jobs = [];
   const coord = group.members.find((m) => m.id === group.coordinator) ?? group.members[0];
-  if (s.volume != null) jobs.push(soap(coord.ip, GRC, 'SetGroupVolume', { ...inst, DesiredVolume: clamp(s.volume, 0, 100) }));
+  // group.single: ein einzelner Lautsprecher innerhalb einer Gruppe -> nur dessen eigene Lautstärke, nicht die der Gruppe
+  if (s.volume != null) jobs.push(group.single ? soap(coord.ip, RC, 'SetVolume', { ...inst, Channel: 'Master', DesiredVolume: clamp(s.volume, 0, 100) }) : soap(coord.ip, GRC, 'SetGroupVolume', { ...inst, DesiredVolume: clamp(s.volume, 0, 100) }));
   for (const m of group.members) {
     if (s.bass != null) jobs.push(soap(m.ip, RC, 'SetBass', { ...inst, DesiredBass: clamp(s.bass, -10, 10) }));
     if (s.treble != null) jobs.push(soap(m.ip, RC, 'SetTreble', { ...inst, DesiredTreble: clamp(s.treble, -10, 10) }));

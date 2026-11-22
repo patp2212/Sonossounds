@@ -16,7 +16,7 @@ Auf dem Handy: „Zum Home-Bildschirm hinzufügen“ für App-Gefühl.
 - Spricht direkt lokal mit den Lautsprechern (UPnP/SOAP, Port 1400) – kein Cloud-Konto, keine Abhängigkeiten.
 - Gruppen werden live aus der Sonos-Topologie gelesen. Gruppenlautstärke über `GroupRenderingControl`,
   Bass/Höhen/Loudness werden auf jedes Mitglied gesetzt.
-- Presets gehören zur **Gruppe** (Schlüssel = Raumnamen der Mitglieder, unabhängig von der Reihenfolge; wird ein Raum umbenannt, beginnt er mit neuen Presets) in `presets.json` gespeichert. Angezeigt werden alle aktuellen Gruppen und alle Lautsprecher, die gerade einzeln stehen.
+- Presets gehören zur **Gruppe** (Schlüssel = Menge der Lautsprecher-IDs, also unabhängig von Raumnamen und Reihenfolge; Umbenennen in der Sonos-App ändert nichts. Ältere, unter Raumnamen gespeicherte Presets werden automatisch übernommen) in `presets.json` gespeichert. Angezeigt werden alle aktuellen Gruppen und alle Lautsprecher, die gerade einzeln stehen.
   Standard: Normal, Bass+, Nacht, Party. Eigene über „+ Speichern“ aus den aktuellen Slider-Werten.
 - `npm test` prüft Topologie-Parser und API im Demo-Modus.
 
@@ -26,6 +26,6 @@ das noch ungetestet – gib Bescheid, falls etwas nicht passt.
 
 ## iOS-App (nativ, SwiftUI)
 Im Ordner `ios/` liegt eine eigenständige iPhone-App (kein Mac-Server nötig). Sie spricht direkt mit den
-Lautsprechern (Erkennung per Bonjour `_sonos._tcp`) und speichert Presets auf dem iPhone.
+Lautsprechern (Erkennung per Bonjour `_sonos._tcp`) und speichert Presets auf dem iPhone (ebenfalls pro Lautsprecher-ID).
 `open ios/Sonossounds.xcodeproj`, Gerät wählen, ▶︎. Beim ersten Start „Lokales Netzwerk“ erlauben.
 Die Quellen-Automatik läuft nur, solange die App im Vordergrund ist. Im Simulator hilft der Demo-Modus (⚙︎).

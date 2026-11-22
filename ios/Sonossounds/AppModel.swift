@@ -75,8 +75,8 @@ final class AppModel {
     private func describe() async throws -> [GroupInfo] {
         let b = backend
         let zones = try await b.topology()
-        var out: [(Int, GroupInfo)] = []
-        try await withThrowingTaskGroup(of: (Int, GroupInfo).self) { tg in
+        var out: [(Int, GroupInfo, [GroupInfo])] = []
+        try await withThrowingTaskGroup(of: (Int, GroupInfo, [GroupInfo]).self) { tg in
             for (i, g) in zones.enumerated() {
                 tg.addTask {
                     let states = try await withThrowingTaskGroup(of: (Int, SpeakerState).self) { s in
@@ -87,12 +87,23 @@ final class AppModel {
                     }
                     let coord = states[max(0, g.members.firstIndex { $0.id == g.coordinator } ?? 0)]
                     let vol = try await b.readGroupVolume(g)
-                    return (i, await self.info(g, states, coord, vol))
+                    let singles = g.members.count > 1 ? await self.memberInfos(g, states) : []
+                    return (i, await self.info(g, states, coord, vol), singles)
                 }
             }
             for try await x in tg { out.append(x) }
         }
-        return out.sorted { $0.0 < $1.0 }.map(\.1)
+        out.sort { $0.0 < $1.0 }
+        return out.map(\.1) + out.flatMap(\.2)
+    }
+    /// Jeder Lautsprecher einer Gruppe zusätzlich einzeln (Presets wie beim Einzelraum, Schlüssel = Raumname)
+    private func memberInfos(_ g: ZoneGroup, _ states: [SpeakerState]) -> [GroupInfo] {
+        zip(g.members, states).map { m, st in
+            let e = entry(m.id)
+            return GroupInfo(key: m.id, name: m.name, members: [m.name], grouped: false,
+                             current: Current(volume: st.volume, bass: st.bass, treble: st.treble, loudness: st.loudness, sub: st.sub, rear: st.rear, rearMusic: st.rearMusic),
+                             presets: e.presets, active: e.active, auto: [:], source: nil, isMember: true)
+        }
     }
     private func info(_ g: ZoneGroup, _ states: [SpeakerState], _ coord: SpeakerState, _ vol: Int) -> GroupInfo {
         let key = g.key, e = entry(key), src = sources[key]
@@ -109,8 +120,12 @@ final class AppModel {
     }
     private func guarded(_ f: () async throws -> Void) async { do { try await f() } catch { showToast(error.localizedDescription) } }
     private func findGroup(_ key: String) async throws -> ZoneGroup {
-        guard let g = try await backend.topology().first(where: { $0.key == key }) else { throw SonosError(message: "Gruppe nicht gefunden (Gruppierung geändert?)") }
-        return g
+        let all = try await backend.topology()
+        if let g = all.first(where: { $0.key == key }) { return g }
+        for g in all where g.members.count > 1 {
+            if let m = g.members.first(where: { $0.id == key }) { return ZoneGroup(coordinator: m.id, members: [m], single: true) }
+        }
+        throw SonosError(message: "Gruppe nicht gefunden (Gruppierung geändert?)")
     }
     private func setActive(_ key: String, _ id: String?) {
         mutate(key) { $0.active = id }
