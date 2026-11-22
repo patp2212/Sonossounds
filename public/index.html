@@ -123,7 +123,7 @@ function card(g) {
     sel.onchange = guard(async () => { await api('/api/auto/set', { key: g.key, source: src, presetId: sel.value || null }); });
     auto.append(el('label', { className: 'autorow' }, label, sel));
   }
-  if (!g.member) card.append(auto); // Automatik gilt für die ganze Gruppe
+  card.append(auto);
 
   const active = g.presets.find((p) => p.id === g.active);
   if (active) {

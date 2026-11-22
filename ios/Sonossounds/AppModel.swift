@@ -98,11 +98,12 @@ final class AppModel {
     }
     /// Jeder Lautsprecher einer Gruppe zusätzlich einzeln (Presets wie beim Einzelraum, Schlüssel = Raumname)
     private func memberInfos(_ g: ZoneGroup, _ states: [SpeakerState]) -> [GroupInfo] {
-        zip(g.members, states).map { m, st in
+        let src = sources[g.key]
+        return zip(g.members, states).map { m, st in
             let e = entry(m.id)
             return GroupInfo(key: m.id, name: m.name, members: [m.name], grouped: false,
                              current: Current(volume: st.volume, bass: st.bass, treble: st.treble, loudness: st.loudness, sub: st.sub, rear: st.rear, rearMusic: st.rearMusic),
-                             presets: e.presets, active: e.active, auto: [:], source: nil, isMember: true)
+                             presets: e.presets, active: e.active, auto: e.auto, source: src?.now.map { SourceInfo(type: $0, title: src?.title) }, isMember: true)
         }
     }
     private func info(_ g: ZoneGroup, _ states: [SpeakerState], _ coord: SpeakerState, _ vol: Int) -> GroupInfo {
@@ -186,9 +187,16 @@ final class AppModel {
             st.cand += 1
             if st.cand < 2 { sources[key] = st; continue } // 2 Messungen in Folge: kurzes Flackern ignorieren
             st.type = now; st.idleSince = nil; st.cand = 0; sources[key] = st
-            if let now, let p = entry(key).presets.first(where: { $0.id == entry(key).auto[now] }) {
-                do { try await backend.apply(g, p.settings.clamped()); setActive(key, p.id); await silentRefresh() }
-                catch { showToast("Automatik fehlgeschlagen: \(error.localizedDescription)") }
+            if let now {
+                // Erst das Preset der Gruppe, danach das eigene Preset jedes Lautsprechers (nur für ihn, überschreibt die Gruppe)
+                var targets = [(g, key)]
+                if g.members.count > 1 { targets += g.members.map { (ZoneGroup(coordinator: $0.id, members: [$0], single: true), $0.id) } }
+                for (tg, tk) in targets {
+                    guard let p = entry(tk).presets.first(where: { $0.id == entry(tk).auto[now] }) else { continue }
+                    do { try await backend.apply(tg, p.settings.clamped()); setActive(tk, p.id) }
+                    catch { showToast("Automatik fehlgeschlagen: \(error.localizedDescription)") }
+                }
+                await silentRefresh()
             }
         }
     }

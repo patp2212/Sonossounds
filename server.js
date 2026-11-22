@@ -74,7 +74,7 @@ async function describe() {
     const singles = g.members.length > 1 ? g.members.map((m, i) => {
       const e = entry(m.id); const st = states[i];
       return { key: m.id, name: m.name, members: [m.name], grouped: false, member: true,
-        current: { volume: st.volume, bass: st.bass, treble: st.treble, loudness: st.loudness, sub: st.sub, rear: st.rear, rearMusic: st.rearMusic }, presets: e.presets, active: e.active, auto: {}, source: null };
+        current: { volume: st.volume, bass: st.bass, treble: st.treble, loudness: st.loudness, sub: st.sub, rear: st.rear, rearMusic: st.rearMusic }, presets: e.presets, active: e.active, auto: e.auto ?? {}, source: group.source };
     }) : [];
     return { group, singles };
   }));
@@ -86,12 +86,16 @@ const sources = new Map(); // groupKey -> { type (bestätigt), now, title, cand,
 const IDLE_MS = 10 * 60_000; // nach so langer Pause zählt "wieder abspielen" als neuer Start
 const readSource = (g) => (useMock ? mock.source(g) : sonos.getSource((g.members.find((m) => m.id === g.coordinator) ?? g.members[0]).ip));
 
+// Erst das Preset der Gruppe, danach das eigene Preset jedes Lautsprechers der Gruppe (nur für ihn, überschreibt die Gruppe)
 async function autoApply(g, key, type) {
-  const e = entry(key); const p = e.presets.find((x) => x.id === e.auto?.[type]);
-  if (!p) return;
-  await applySettings(g, clean(p));
-  e.active = p.id; await save();
-  console.log(`Quelle ${AUTO_SOURCES[type] ?? type} in „${g.members.map((m) => m.name).join(' + ')}“ -> Preset „${p.name}“`);
+  const targets = [[g, key], ...(g.members.length > 1 ? g.members.map((m) => [{ coordinator: m.id, members: [m], single: true }, m.id]) : [])];
+  for (const [tg, tk] of targets) {
+    const e = entry(tk); const p = e.presets.find((x) => x.id === e.auto?.[type]);
+    if (!p) continue;
+    await applySettings(tg, clean(p));
+    e.active = p.id; await save();
+    console.log(`Quelle ${AUTO_SOURCES[type] ?? type} in „${tg.members.map((m) => m.name).join(' + ')}“ -> Preset „${p.name}“`);
+  }
 }
 
 export async function pollSources() {

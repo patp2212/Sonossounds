@@ -52,12 +52,15 @@ assert.notEqual(groups.find((g) => g.key === 'RINCON_A' && g.member).current.vol
 const poll = async (n = 1) => { for (let i = 0; i < n; i++) await pollSources(); };
 await api('/api/preset/apply', { key, presetId: 'normal' });
 await api('/api/auto/set', { key, source: 'tv', presetId: 'bass' });
+await api('/api/auto/set', { key: 'RINCON_B', source: 'tv', presetId: 'alt' }); // Küche einzeln: bei TV „Alt“ (Lautstärke 1)
 mock.setSource('RINCON_A', 'x-rincon-stream:RINCON_A'); await poll(3);                // Ausgangszustand: Line-in, keine Automatik hinterlegt
 ({ groups } = await api('/api/groups')); assert.equal(groups[0].active, 'normal'); assert.equal(groups[0].source.type, 'linein');
 mock.setSource('RINCON_A', 'x-sonos-htastream:RINCON_A:spdif'); await poll(1);       // 1 Messung = Flackern, noch nichts
 ({ groups } = await api('/api/groups')); assert.equal(groups[0].active, 'normal', 'erst nach 2 Messungen');
 await poll(1);
 ({ groups } = await api('/api/groups')); assert.equal(groups[0].active, 'bass', 'TV löst Preset aus'); assert.equal(groups[0].source.type, 'tv');
+assert.equal(groups.find((g) => g.key === 'RINCON_B' && g.member).current.volume, 1, 'Raum-Automatik überschreibt Gruppe nur für diesen Raum');
+assert.equal(groups.find((g) => g.key === 'RINCON_A' && g.member).current.volume, 22, 'anderer Raum bleibt beim Gruppen-Preset');
 await api('/api/apply', { key, volume: 5 }); await poll(3);
 ({ groups } = await api('/api/groups')); assert.equal(groups[0].current.volume, 5, 'kein erneutes Anwenden ohne Wechsel');
 assert.equal((await api('/api/auto/set', { key, source: 'xyz', presetId: null })).error, 'Unbekannte Quelle');

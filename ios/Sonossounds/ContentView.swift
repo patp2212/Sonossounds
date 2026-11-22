@@ -87,7 +87,7 @@ struct GroupCard: View {
             if cur.rear != nil { sliderOpt("Rears TV", -15, 15, \.rear); sliderOpt("Rears Musik", -15, 15, \.rearMusic) }
             Toggle("Loudness", isOn: Binding(get: { cur.loudness }, set: { cur.loudness = $0; scheduleSend() }))
                 .tint(.accentA).foregroundStyle(Color.mute).font(.subheadline).padding(.top, 14)
-            if !group.isMember { DisclosureGroup("Automatik nach Quelle") {
+            DisclosureGroup("Automatik nach Quelle") {
                 ForEach(autoSources, id: \.id) { s in
                     HStack {
                         Text(s.label)
@@ -99,7 +99,7 @@ struct GroupCard: View {
                     }.padding(.vertical, 2)
                 }
             }
-            .font(.subheadline).foregroundStyle(Color.mute).tint(Color.mute).padding(.top, 14) }
+            .font(.subheadline).foregroundStyle(Color.mute).tint(Color.mute).padding(.top, 14)
             if let a = group.presets.first(where: { $0.id == group.active }) {
                 Button("Preset „\(a.name)“ löschen") { confirmDelete = true }
                     .font(.footnote).foregroundStyle(Color.mute).padding(.top, 10)
