@@ -44,7 +44,7 @@ actor LiveBackend: Backend {
 /// Simulierte Anlage für Demo/Simulator.
 actor MockBackend: Backend {
     private let layout: [ZoneGroup] = {
-        let m = [Member(id: "A", name: "Wohnzimmer", ip: "mock-0", hasSub: true, hasRears: true), Member(id: "B", name: "Küche", ip: "mock-1", hasSub: false, hasRears: false),
+        let m = [Member(id: "A", name: "Wohnzimmer", ip: "mock-0", hasSub: true, hasRears: true, rears: 2), Member(id: "B", name: "Küche", ip: "mock-1", hasSub: false, hasRears: false),
                  Member(id: "C", name: "Schlafzimmer", ip: "mock-2", hasSub: false, hasRears: false), Member(id: "D", name: "Terrasse", ip: "mock-3", hasSub: false, hasRears: false)]
         return [ZoneGroup(coordinator: "A", members: [m[0], m[1]]), ZoneGroup(coordinator: "C", members: [m[2]]), ZoneGroup(coordinator: "D", members: [m[3]])]
     }()

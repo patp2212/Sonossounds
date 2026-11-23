@@ -15,7 +15,16 @@ struct SonosError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-struct Member: Hashable { var id: String; var name: String; var ip: String; var hasSub: Bool; var hasRears: Bool }
+struct Member: Hashable {
+    var id: String; var name: String; var ip: String; var hasSub: Bool; var hasRears: Bool
+    /// Anzahl Rear-Lautsprecher im Home-Theater-Verbund
+    var rears = 0
+    /// Etikett für Home-Theater-Ausstattung, z. B. „Sub + 2 Rears“; nil ohne Sub/Rears
+    var setup: String? {
+        let parts = [hasSub ? "Sub" : nil, rears > 0 ? "\(rears) Rears" : nil].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " + ")
+    }
+}
 struct ZoneGroup {
     var coordinator: String
     var members: [Member]
@@ -95,7 +104,8 @@ func parseTopology(_ zoneGroupStateXml: String) -> [ZoneGroup] {
             // Sub/Rears im Home-Theater-Verbund: die Pegel (SubGain, SurroundLevel, MusicSurroundLevel) liegen auf dem Hauptgerät
             let map = attr("HTSatChanMapSet", m[1]) ?? ""
             let hasSub = !regexMatches(#":SW\b"#, map).isEmpty, hasRears = !regexMatches(#":(LR|RR)\b"#, map).isEmpty
-            members.append(Member(id: attr("UUID", m[1]) ?? ip, name: unesc(attr("ZoneName", m[1]) ?? "?"), ip: ip, hasSub: hasSub, hasRears: hasRears))
+            members.append(Member(id: attr("UUID", m[1]) ?? ip, name: unesc(attr("ZoneName", m[1]) ?? "?"), ip: ip, hasSub: hasSub, hasRears: hasRears,
+                                  rears: map.split(separator: ";").filter { !regexMatches(#":(\w+,)*(LR|RR)\b"#, String($0)).isEmpty }.count))
         }
         if !members.isEmpty { groups.append(ZoneGroup(coordinator: coordinator, members: members)) }
     }

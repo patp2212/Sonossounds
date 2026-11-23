@@ -62,6 +62,8 @@ struct GroupInfo: Identifiable, Equatable {
     var source: SourceInfo?
     /// Lautsprecher einer Gruppe, einzeln steuerbar (Schlüssel = Raumname)
     var isMember = false
+    /// Home-Theater-Ausstattung („Sub + 2 Rears“), nur bei einzelnen Lautsprechern
+    var setup: String?
     var id: String { key }
 }
 

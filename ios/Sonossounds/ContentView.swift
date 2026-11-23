@@ -77,7 +77,7 @@ struct GroupCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(group.name).font(.title3.weight(.semibold))
-            Text([group.grouped ? "Gruppe · \(group.members.count) Lautsprecher" : group.isMember ? "Einzeln in der Gruppe" : "Einzelner Lautsprecher", sourceLabel(group.source)].compactMap { $0 }.joined(separator: " · "))
+            Text([group.grouped ? "Gruppe · \(group.members.count) Lautsprecher" : group.isMember ? "Einzeln in der Gruppe" : group.setup != nil ? "Home-Theater" : "Einzelner Lautsprecher", group.setup, sourceLabel(group.source)].compactMap { $0 }.joined(separator: " · "))
                 .font(.footnote).foregroundStyle(Color.mute).padding(.top, 2).padding(.bottom, 16)
             chips
             slider("Lautstärke", 0, 100, \.volume)

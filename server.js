@@ -58,6 +58,9 @@ async function rawTopology() {
 const readSpeaker = (m) => (useMock ? mock.read(m.ip) : sonos.readSpeaker(m.ip, m.hasSub, m.hasRears));
 const applySettings = (g, s) => (useMock ? mock.apply(g, s) : sonos.applyToGroup(g, s));
 
+// Home-Theater-Ausstattung eines Lautsprechers (Sub, Rears) fürs Etikett; sonst nichts
+const setup = (m) => (m.hasSub || m.rears ? { sub: !!m.hasSub, rears: m.rears ?? 0 } : undefined);
+
 async function describe() {
   const groups = await topology();
   const cards = await Promise.all(groups.map(async (g) => {
@@ -68,12 +71,13 @@ async function describe() {
     const { presets, active, auto = {} } = entry(key);
     const src = sources.get(key);
     const group = { key, name: g.members.map((m) => m.name).join(' + '), members: g.members.map((m) => m.name), grouped: g.members.length > 1,
+      setup: g.members.length === 1 ? setup(g.members[0]) : undefined,
       current: { volume, bass: coordState.bass, treble: coordState.treble, loudness: coordState.loudness, sub: states.find((s) => s.sub != null)?.sub, rear: states.find((s) => s.rear != null)?.rear, rearMusic: states.find((s) => s.rearMusic != null)?.rearMusic }, presets, active, auto,
       source: src?.now ? { type: src.now, title: src.title } : null };
     // Jeder Lautsprecher einer Gruppe zusätzlich einzeln (Schlüssel = Lautsprecher-ID, Presets wie beim Einzelraum)
     const singles = g.members.length > 1 ? g.members.map((m, i) => {
       const e = entry(m.id); const st = states[i];
-      return { key: m.id, name: m.name, members: [m.name], grouped: false, member: true,
+      return { key: m.id, name: m.name, members: [m.name], grouped: false, member: true, setup: setup(m),
         current: { volume: st.volume, bass: st.bass, treble: st.treble, loudness: st.loudness, sub: st.sub, rear: st.rear, rearMusic: st.rearMusic }, presets: e.presets, active: e.active, auto: e.auto ?? {}, source: group.source };
     }) : [];
     return { group, singles };

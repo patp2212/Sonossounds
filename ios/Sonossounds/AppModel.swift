@@ -103,7 +103,7 @@ final class AppModel {
             let e = entry(m.id)
             return GroupInfo(key: m.id, name: m.name, members: [m.name], grouped: false,
                              current: Current(volume: st.volume, bass: st.bass, treble: st.treble, loudness: st.loudness, sub: st.sub, rear: st.rear, rearMusic: st.rearMusic),
-                             presets: e.presets, active: e.active, auto: e.auto, source: src?.now.map { SourceInfo(type: $0, title: src?.title) }, isMember: true)
+                             presets: e.presets, active: e.active, auto: e.auto, source: src?.now.map { SourceInfo(type: $0, title: src?.title) }, isMember: true, setup: m.setup)
         }
     }
     private func info(_ g: ZoneGroup, _ states: [SpeakerState], _ coord: SpeakerState, _ vol: Int) -> GroupInfo {
@@ -111,7 +111,8 @@ final class AppModel {
         return GroupInfo(key: key, name: g.members.map(\.name).joined(separator: " + "), members: g.members.map(\.name), grouped: g.members.count > 1,
                          current: Current(volume: vol, bass: coord.bass, treble: coord.treble, loudness: coord.loudness, sub: states.compactMap(\.sub).first,
                                            rear: states.compactMap(\.rear).first, rearMusic: states.compactMap(\.rearMusic).first),
-                         presets: e.presets, active: e.active, auto: e.auto, source: src?.now.map { SourceInfo(type: $0, title: src?.title) })
+                         presets: e.presets, active: e.active, auto: e.auto, source: src?.now.map { SourceInfo(type: $0, title: src?.title) },
+                         setup: g.members.count == 1 ? g.members[0].setup : nil)
     }
 
     // MARK: Aktionen

@@ -9,7 +9,7 @@ assert.equal(g[0].members[1].ip, '192.168.1.12');
 const withSub = parseTopology(`&lt;ZoneGroupState&gt;&lt;ZoneGroups&gt;&lt;ZoneGroup Coordinator="RINCON_1" ID="RINCON_1:5"&gt;&lt;ZoneGroupMember UUID="RINCON_1" Location="http://192.168.1.10:1400/xml/device_description.xml" ZoneName="TV" HTSatChanMapSet="RINCON_1:LF,RF;RINCON_S:SW"&gt;&lt;Satellite UUID="RINCON_S" Location="http://192.168.1.11:1400/xml/device_description.xml" ZoneName="Sub" Invisible="1" /&gt;&lt;/ZoneGroupMember&gt;&lt;/ZoneGroup&gt;&lt;/ZoneGroups&gt;&lt;/ZoneGroupState&gt;`);
 assert.equal(withSub[0].members[0].hasSub, true, 'Sub im Verbund erkannt');
 const withRears = parseTopology(`&lt;ZoneGroupState&gt;&lt;ZoneGroups&gt;&lt;ZoneGroup Coordinator="RINCON_1" ID="RINCON_1:5"&gt;&lt;ZoneGroupMember UUID="RINCON_1" Location="http://192.168.1.10:1400/xml/device_description.xml" ZoneName="TV" HTSatChanMapSet="RINCON_1:LF,RF;RINCON_R:LR,LTR;RINCON_Q:RR,RTR"&gt;&lt;/ZoneGroupMember&gt;&lt;/ZoneGroup&gt;&lt;/ZoneGroups&gt;&lt;/ZoneGroupState&gt;`);
-assert.equal(withRears[0].members[0].hasRears, true, 'Rears im Verbund erkannt'); assert.equal(withSub[0].members[0].hasRears, false); assert.equal(g[0].members[0].hasSub, false);
+assert.equal(withRears[0].members[0].hasRears, true, 'Rears im Verbund erkannt'); assert.equal(withRears[0].members[0].rears, 2, 'zwei Rear-Lautsprecher gezählt'); assert.equal(withSub[0].members[0].rears, 0); assert.equal(withSub[0].members[0].hasRears, false); assert.equal(g[0].members[0].hasSub, false);
 assert.deepEqual(['x-sonos-htastream:R:spdif', 'x-sonos-spotify:abc', 'x-rincon-stream:R', 'x-sonosapi-stream:s1?sid=3', 'x-file-cifs://a', ''].map(classifySource), ['tv', 'spotify', 'linein', 'radio', 'other', null]);
 console.log('parseTopology ok');
 
@@ -26,6 +26,7 @@ let { groups } = await api('/api/groups');
 assert.equal(groups.length, 5, '3 Gruppen + 2 Lautsprecher der Gruppe einzeln'); assert.deepEqual(groups.slice(3).map((g) => [g.key, g.name, g.member]), [['RINCON_A', 'Wohnzimmer', true], ['RINCON_B', 'Küche', true]]);
 const key = groups[0].key;
 const migriert = groups.find((g) => g.key === 'RINCON_B' && g.member);
+assert.deepEqual(groups.find((g) => g.key === 'RINCON_A' && g.member).setup, { sub: true, rears: 2 }, 'Sub und Rears als Etikett'); assert.equal(migriert.setup, undefined);
 assert.equal(migriert.active, 'alt', 'unter Raumname gespeicherte Presets wandern auf die ID'); assert.equal(migriert.presets[0].name, 'Alt');
 await api('/api/preset/apply', { key, presetId: 'bass' });
 ({ groups } = await api('/api/groups'));

@@ -48,7 +48,7 @@ export function parseTopology(zoneGroupStateXml) {
       if (attr('Invisible') === '1') continue; // Subs / Surround-Satelliten
       const ip = attr('Location')?.match(/\/\/([^:/]+)/)?.[1];
       // Sub/Rears im Home-Theater-Verbund: die Pegel (SubGain, SurroundLevel, MusicSurroundLevel) liegen auf dem Hauptgerät
-      members.push({ id: attr('UUID'), name: unesc(attr('ZoneName') ?? '?'), ip, hasSub: /:SW\b/.test(attr('HTSatChanMapSet') ?? ''), hasRears: /:(LR|RR)\b/.test(attr('HTSatChanMapSet') ?? '') });
+      members.push({ id: attr('UUID'), name: unesc(attr('ZoneName') ?? '?'), ip, hasSub: /:SW\b/.test(attr('HTSatChanMapSet') ?? ''), hasRears: /:(LR|RR)\b/.test(attr('HTSatChanMapSet') ?? ''), rears: (attr('HTSatChanMapSet') ?? '').split(';').filter((e) => /:(\w+,)*(LR|RR)\b/.test(e)).length });
     }
     if (!members.length) continue;
     groups.push({ coordinator, members });
