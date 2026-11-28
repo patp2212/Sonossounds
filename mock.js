@@ -8,6 +8,9 @@ const sources = {}; // Koordinator-ID -> { uri, state }
 export const mock = {
   setSource(id, uri, state = 'PLAYING') { sources[id] = { uri, state }; },
   async source(group) { return sources[group.coordinator] ?? { uri: '', state: 'STOPPED' }; },
+  favorites: [{ id: 'FV:2/1', title: 'Deutschlandfunk', uri: 'x-rincon-mp3radio://dlf', meta: '' }, { id: 'FV:2/2', title: 'Klassik Radio', uri: 'x-rincon-mp3radio://klassik', meta: '' }],
+  played: [],
+  async play(group, fav) { this.played.push([group.coordinator, fav.title]); },
   async topology() {
     return layout.map((ids) => ({ coordinator: ids[0], members: ids.map((id) => { const { id: i, name, ip, sub, rear, rears } = speakers.find((s) => s.id === id); return { id: i, name, ip, hasSub: sub != null, hasRears: rear != null, rears: rears ?? 0 }; }) }));
   },

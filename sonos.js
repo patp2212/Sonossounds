@@ -80,6 +80,29 @@ export async function getSource(ip) {
   const title = unesc(tag(media, 'CurrentURIMetaData') ?? '').match(/<dc:title>([^<]*)/)?.[1];
   return { uri: unesc(tag(media, 'CurrentURI') ?? ''), state: tag(tr, 'CurrentTransportState'), title: title ? unesc(title) : undefined };
 }
+const CD = { path: '/MediaServer/ContentDirectory/Control', urn: 'urn:schemas-upnp-org:service:ContentDirectory:1' };
+/** Sonos-Favoriten (lokal, ohne Cloud): [{ id, title, uri, meta }] */
+export async function getFavorites(ip) {
+  const r = await soap(ip, CD, 'Browse', { ObjectID: 'FV:2', BrowseFlag: 'BrowseDirectChildren', Filter: '*', StartingIndex: 0, RequestedCount: 200, SortCriteria: '' });
+  const didl = unesc(tag(r, 'Result') ?? '');
+  return [...didl.matchAll(/<item\b[\s\S]*?<\/item>/g)].map(([x]) => ({
+    id: x.match(/\bid="([^"]*)"/)?.[1], title: unesc(tag(x, 'dc:title') ?? ''),
+    uri: unesc(x.match(/<res[^>]*>([\s\S]*?)<\/res>/)?.[1] ?? ''), meta: unesc(tag(x, 'r:resMD') ?? ''),
+  })).filter((f) => f.title && f.uri);
+}
+/** Favorit auf der Gruppe abspielen; bei group.each zuerst alle Lautsprecher zum Koordinator gruppieren. */
+export async function playFavorite(group, fav) {
+  const coord = group.members.find((m) => m.id === group.coordinator) ?? group.members[0];
+  if (group.each) await Promise.all(group.members.filter((m) => m !== coord).map((m) => soap(m.ip, AVT, 'SetAVTransportURI', { ...inst, CurrentURI: `x-rincon:${coord.id}`, CurrentURIMetaData: '' })));
+  if (/^x-rincon-cpcontainer:/.test(fav.uri)) { // Playlist/Album: über die Warteschlange
+    await soap(coord.ip, AVT, 'RemoveAllTracksFromQueue', inst);
+    await soap(coord.ip, AVT, 'AddURIToQueue', { ...inst, EnqueuedURI: fav.uri, EnqueuedURIMetaData: fav.meta, DesiredFirstTrackNumberEnqueued: 0, EnqueueAsNext: 1 });
+    await soap(coord.ip, AVT, 'SetAVTransportURI', { ...inst, CurrentURI: `x-rincon-queue:${coord.id.replace(/_MR$/, '')}#0`, CurrentURIMetaData: '' });
+  } else {
+    await soap(coord.ip, AVT, 'SetAVTransportURI', { ...inst, CurrentURI: fav.uri, CurrentURIMetaData: fav.meta });
+  }
+  await soap(coord.ip, AVT, 'Play', { ...inst, Speed: 1 });
+}
 /** URI -> tv | spotify | linein | radio | other (null = nichts eingestellt) */
 export function classifySource(uri) {
   if (!uri) return null;
@@ -98,7 +121,9 @@ export async function applyToGroup(group, s) {
   const jobs = [];
   const coord = group.members.find((m) => m.id === group.coordinator) ?? group.members[0];
   // group.single: ein einzelner Lautsprecher innerhalb einer Gruppe -> nur dessen eigene Lautstärke, nicht die der Gruppe
-  if (s.volume != null) jobs.push(group.single ? soap(coord.ip, RC, 'SetVolume', { ...inst, Channel: 'Master', DesiredVolume: clamp(s.volume, 0, 100) }) : soap(coord.ip, GRC, 'SetGroupVolume', { ...inst, DesiredVolume: clamp(s.volume, 0, 100) }));
+  // group.each: Lautsprecher ohne gemeinsame Sonos-Gruppe -> jedem seine eigene Lautstärke setzen
+  if (s.volume != null && group.each) for (const m of group.members) jobs.push(soap(m.ip, RC, 'SetVolume', { ...inst, Channel: 'Master', DesiredVolume: clamp(s.volume, 0, 100) }));
+  else if (s.volume != null) jobs.push(group.single ? soap(coord.ip, RC, 'SetVolume', { ...inst, Channel: 'Master', DesiredVolume: clamp(s.volume, 0, 100) }) : soap(coord.ip, GRC, 'SetGroupVolume', { ...inst, DesiredVolume: clamp(s.volume, 0, 100) }));
   for (const m of group.members) {
     if (s.bass != null) jobs.push(soap(m.ip, RC, 'SetBass', { ...inst, DesiredBass: clamp(s.bass, -10, 10) }));
     if (s.treble != null) jobs.push(soap(m.ip, RC, 'SetTreble', { ...inst, DesiredTreble: clamp(s.treble, -10, 10) }));

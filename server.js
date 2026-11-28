@@ -61,6 +61,27 @@ const applySettings = (g, s) => (useMock ? mock.apply(g, s) : sonos.applyToGroup
 // Home-Theater-Ausstattung eines Lautsprechers (Sub, Rears) fürs Etikett; sonst nichts
 const setup = (m) => (m.hasSub || m.rears ? { sub: !!m.hasSub, rears: m.rears ?? 0 } : undefined);
 
+// Früher gebildete Gruppen (Presets unter ihrem Schlüssel gespeichert), die gerade nicht gruppiert sind.
+// Ihre Lautsprecher werden einzeln angesprochen (each), weil keine gemeinsame Sonos-Gruppe besteht.
+function inactiveGroups(groups) {
+  const byId = new Map(groups.flatMap((g) => g.members.map((m) => [m.id, m])));
+  const live = new Set(groups.map(groupKey));
+  return Object.keys(store).filter((k) => k.includes('+') && !live.has(k) && k.split('+').every((id) => byId.has(id)))
+    .map((k) => { const members = k.split('+').map((id) => byId.get(id)); return { coordinator: members[0].id, members, each: true, inactive: true }; });
+}
+
+// Favoriten ändern sich selten: 60 s zwischenspeichern; sonst fragen wir den ersten Koordinator, der antwortet
+let favCache = { at: 0, list: [] };
+async function favorites(groups) {
+  if (Date.now() - favCache.at < 60_000) return favCache.list;
+  let list = favCache.list;
+  if (useMock) list = mock.favorites;
+  else for (const g of groups) { try { list = await sonos.getFavorites(g.members[0].ip); break; } catch {} }
+  favCache = { at: Date.now(), list };
+  return list;
+}
+const playFav = (g, f) => (useMock ? mock.play(g, f) : sonos.playFavorite(g, f));
+
 async function describe() {
   const groups = await topology();
   const cards = await Promise.all(groups.map(async (g) => {
@@ -68,9 +89,9 @@ async function describe() {
     const states = await Promise.all(g.members.map(readSpeaker));
     const coordState = states[Math.max(0, g.members.findIndex((m) => m.id === g.coordinator))];
     const volume = useMock ? await mock.readGroupVolume(g) : await sonos.readGroupVolume((g.members.find((m) => m.id === g.coordinator) ?? g.members[0]).ip);
-    const { presets, active, auto = {} } = entry(key);
+    const { presets, active, auto = {}, name } = entry(key);
     const src = sources.get(key);
-    const group = { key, name: g.members.map((m) => m.name).join(' + '), members: g.members.map((m) => m.name), grouped: g.members.length > 1,
+    const group = { key, name: (g.members.length > 1 && name) || g.members.map((m) => m.name).join(' + '), members: g.members.map((m) => m.name), grouped: g.members.length > 1,
       setup: g.members.length === 1 ? setup(g.members[0]) : undefined,
       current: { volume, bass: coordState.bass, treble: coordState.treble, loudness: coordState.loudness, sub: states.find((s) => s.sub != null)?.sub, rear: states.find((s) => s.rear != null)?.rear, rearMusic: states.find((s) => s.rearMusic != null)?.rearMusic }, presets, active, auto,
       source: src?.now ? { type: src.now, title: src.title } : null };
@@ -82,7 +103,19 @@ async function describe() {
     }) : [];
     return { group, singles };
   }));
-  return [...cards.map((c) => c.group), ...cards.flatMap((c) => c.singles)];
+  const idle = await Promise.all(inactiveGroups(groups).map(async (g) => {
+    const key = groupKey(g);
+    const states = await Promise.all(g.members.map(readSpeaker));
+    const { presets, active, auto = {}, name } = entry(key);
+    const first = states[0]; const vols = states.map((x) => x.volume);
+    return { key, name: name || g.members.map((m) => m.name).join(' + '), members: g.members.map((m) => m.name), grouped: true, inactive: true,
+      current: { volume: Math.round(vols.reduce((a, v) => a + v, 0) / vols.length), bass: first.bass, treble: first.treble, loudness: first.loudness, sub: states.find((x) => x.sub != null)?.sub, rear: states.find((x) => x.rear != null)?.rear, rearMusic: states.find((x) => x.rearMusic != null)?.rearMusic },
+      presets, active, auto, source: null };
+  }));
+  const favs = await favorites(groups);
+  const all = [...cards.map((c) => c.group), ...idle, ...cards.flatMap((c) => c.singles)];
+  for (const g of all) { const f = store[g.key]?.defaultFav; if (!g.member) g.defaultFav = f ?? null; g.playDefault = !!store[g.key]?.playDefault; }
+  return { groups: all, favorites: favs.map((f) => f.title) };
 }
 // ── Quellen-Automatik ────────────────────────────────────────────────────────
 // Der Server fragt die Quelle jeder Gruppe ab und wendet bei einem Wechsel das zugeordnete Preset an.
@@ -102,6 +135,33 @@ async function autoApply(g, key, type) {
   }
 }
 
+// „Beim Play Standard starten“: Startet die Gruppe wieder (Play), nachdem sie gestoppt war oder länger als 1 h pausiert hat, läuft stattdessen die Standard-Wiedergabe
+const DEFAULT_PAUSE_MS = 60 * 60_000;
+async function maybeStartDefault(g, key, st, state, now) {
+  if (state === 'TRANSITIONING') return;
+  const playing = state === 'PLAYING';
+  if (!playing) {
+    if (st.playing) { st.leftAt = Date.now(); st.stopped = false; }
+    if (state === 'STOPPED') st.stopped = true;
+    st.playing = false; return;
+  }
+  const started = !st.playing; st.playing = true;
+  const e = store[key];
+  if (now === 'tv' || now === 'linein') return; // TV-Ton und Line-in sind bewusst gewählt, die lassen wir in Ruhe
+  if (!started || !e?.playDefault || !e.defaultFav || Date.now() - (st.defaultAt ?? 0) < 20_000) return;
+  if (!st.stopped && Date.now() - st.leftAt < DEFAULT_PAUSE_MS) return;
+  try { await startDefault(g, key); } catch (err) { console.error('Standard-Wiedergabe fehlgeschlagen:', err.message); }
+}
+async function startDefault(g, key) {
+  const title = entry(key).defaultFav;
+  favCache.at = 0;
+  const f = (await favorites(await topology())).find((x) => x.title === title);
+  if (!f) throw Object.assign(new Error('Favorit nicht gefunden'), { status: 404 });
+  const st = sources.get(key); if (st) st.defaultAt = Date.now();
+  await playFav(g, f);
+  console.log(`Standard-Wiedergabe „${title}“ in „${g.members.map((m) => m.name).join(' + ')}“`);
+}
+
 export async function pollSources() {
   const groups = await topology();
   for (const g of groups) {
@@ -109,8 +169,9 @@ export async function pollSources() {
     let raw; try { raw = await readSource(g); } catch { continue; }
     const now = raw.state === 'PLAYING' ? sonos.classifySource(raw.uri) : null;
     let st = sources.get(key);
-    if (!st) { sources.set(key, { type: now, now, title: raw.title, cand: 0, idleSince: null }); continue; } // erste Messung = Ausgangszustand, nichts anwenden
+    if (!st) { sources.set(key, { type: now, now, title: raw.title, cand: 0, idleSince: null, playing: raw.state === 'PLAYING', leftAt: Date.now(), stopped: false }); continue; } // erste Messung = Ausgangszustand, nichts anwenden
     st.now = now; st.title = raw.title;
+    await maybeStartDefault(g, key, st, raw.state, now);
     if (now == null) { st.idleSince ??= Date.now(); st.cand = 0; continue; }
     const changed = st.type !== now || (st.idleSince && Date.now() - st.idleSince > IDLE_MS);
     if (!changed) { st.idleSince = null; st.cand = 0; continue; }
@@ -128,6 +189,8 @@ async function findGroup(key) {
     const m = x.members.length > 1 && x.members.find((y) => y.id === key);
     if (m) return { coordinator: m.id, members: [m], single: true };
   }
+  const idle = inactiveGroups(all).find((x) => groupKey(x) === key);
+  if (idle) return idle;
   throw Object.assign(new Error('Gruppe nicht gefunden (Gruppierung geändert?)'), { status: 404 });
 }
 
@@ -135,7 +198,7 @@ const num = (v, lo, hi) => (v == null ? undefined : Math.min(hi, Math.max(lo, Ma
 const clean = (b) => ({ volume: num(b.volume, 0, 100), bass: num(b.bass, -10, 10), treble: num(b.treble, -10, 10), loudness: b.loudness == null ? undefined : !!b.loudness, sub: num(b.sub, -15, 15), rear: num(b.rear, -15, 15), rearMusic: num(b.rearMusic, -15, 15) });
 
 const routes = {
-  'GET /api/groups': async () => ({ mock: useMock, groups: await describe() }),
+  'GET /api/groups': async () => ({ mock: useMock, ...(await describe()) }),
   // Manuelle Einstellung (Slider) – hebt das aktive Preset auf
   'POST /api/apply': async (b) => {
     const g = await findGroup(b.key);
@@ -175,6 +238,38 @@ const routes = {
     const p = { id: Date.now().toString(36), name, ...Object.fromEntries(Object.entries(clean(b)).filter(([, v]) => v !== undefined)) };
     e.presets.push(p); e.active = p.id; await save();
     return { ok: true, preset: p };
+  },
+  // Standard-Wiedergabe der Gruppe (Titel eines Sonos-Favoriten; null = keine)
+  'POST /api/default/set': async (b) => {
+    const e = entry(b.key);
+    if (b.title) e.defaultFav = String(b.title); else { delete e.defaultFav; delete e.playDefault; }
+    if (b.playDefault != null && e.defaultFav) e.playDefault = !!b.playDefault;
+    await save();
+    return { ok: true };
+  },
+  'POST /api/default/play': async (b) => {
+    const title = entry(b.key).defaultFav;
+    if (!title) throw Object.assign(new Error('Keine Standard-Wiedergabe gewählt'), { status: 400 });
+    const g = await findGroup(b.key);
+    if (g.single) throw Object.assign(new Error('Nur für ganze Gruppen und einzelne Räume'), { status: 400 });
+    await startDefault(g, b.key);
+    return { ok: true };
+  },
+  // Eigene Gruppe anlegen (ohne Sonos-Gruppierung): Lautsprecher-IDs + Name; Presets hängen am ID-Schlüssel
+  'POST /api/group/create': async (b) => {
+    const ids = [...new Set(Array.isArray(b.ids) ? b.ids : [])].sort();
+    const name = String(b.name ?? '').trim().slice(0, 60);
+    if (ids.length < 2) throw Object.assign(new Error('Mindestens zwei Lautsprecher wählen'), { status: 400 });
+    const known = new Set((await topology()).flatMap((g) => g.members.map((m) => m.id)));
+    if (!ids.every((id) => known.has(id))) throw Object.assign(new Error('Unbekannter Lautsprecher'), { status: 400 });
+    const e = entry(ids.join('+')); if (name) e.name = name; await save();
+    return { ok: true, key: ids.join('+') };
+  },
+  // Eigene Gruppe vergessen (samt Presets); die Sonos-Gruppierung selbst bleibt unberührt
+  'POST /api/group/delete': async (b) => {
+    if (!String(b.key).includes('+') || !store[b.key]) throw Object.assign(new Error('Gruppe nicht gefunden (Gruppierung geändert?)'), { status: 404 });
+    delete store[b.key]; await save();
+    return { ok: true };
   },
   'POST /api/preset/delete': async (b) => {
     const e = entry(b.key); e.presets = e.presets.filter((x) => x.id !== b.presetId);
