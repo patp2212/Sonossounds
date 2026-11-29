@@ -79,7 +79,17 @@ mock.setSource('RINCON_A', U, 'PAUSED_PLAYBACK'); await poll(1); mock.setSource(
 assert.equal(mock.played.length, 0, 'kurze Pause: weiter wie zuvor');
 mock.setSource('RINCON_A', U, 'STOPPED'); await poll(1); mock.setSource('RINCON_A', U, 'PLAYING'); await poll(2);
 assert.deepEqual(mock.played, [['RINCON_A', 'Klassik Radio']], 'nach Stopp startet die Standard-Wiedergabe genau einmal');
+// Läuft nach dem Stopp schon die Standard-Wiedergabe (gleiche URI), wird sie nicht neu gestartet
+const realNow = Date.now; Date.now = () => realNow() + 60_000; // 20-s-Schutz gegen Doppelstart überspringen
+mock.setSource('RINCON_A', 'x-rincon-mp3radio://other', 'STOPPED'); await poll(1); mock.played.length = 0;
+mock.setSource('RINCON_A', 'x-rincon-mp3radio://other', 'PLAYING'); await poll(2);
+assert.equal(mock.played.length, 1, 'andere Quelle nach Stopp: Standard startet (Gegenprobe)');
+Date.now = () => realNow() + 120_000;
+mock.setSource('RINCON_A', 'x-rincon-mp3radio://klassik', 'STOPPED'); await poll(1); mock.played.length = 0;
+mock.setSource('RINCON_A', 'x-rincon-mp3radio://klassik', 'PLAYING'); await poll(2);
+assert.equal(mock.played.length, 0, 'gleiche Quelle wie der Standard: kein Neustart');
+Date.now = () => realNow() + 180_000;
 mock.setSource('RINCON_A', 'x-sonos-htastream:RINCON_A:spdif', 'STOPPED'); await poll(1); mock.played.length = 0;
 mock.setSource('RINCON_A', 'x-sonos-htastream:RINCON_A:spdif', 'PLAYING'); await poll(2);
-assert.equal(mock.played.length, 0, 'TV-Ton startet keine Standard-Wiedergabe');
+assert.equal(mock.played.length, 0, 'TV-Ton startet keine Standard-Wiedergabe'); Date.now = realNow;
 console.log('API ok'); server.close();

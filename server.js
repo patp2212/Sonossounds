@@ -137,7 +137,7 @@ async function autoApply(g, key, type) {
 
 // „Beim Play Standard starten“: Startet die Gruppe wieder (Play), nachdem sie gestoppt war oder länger als 1 h pausiert hat, läuft stattdessen die Standard-Wiedergabe
 const DEFAULT_PAUSE_MS = 60 * 60_000;
-async function maybeStartDefault(g, key, st, state, now) {
+async function maybeStartDefault(g, key, st, state, now, uri) {
   if (state === 'TRANSITIONING') return;
   const playing = state === 'PLAYING';
   if (!playing) {
@@ -146,18 +146,23 @@ async function maybeStartDefault(g, key, st, state, now) {
     st.playing = false; return;
   }
   const started = !st.playing; st.playing = true;
+  // Merken, unter welcher URI die Standard-Wiedergabe tatsächlich läuft (Warteschlangen-URIs sagen nichts über den Inhalt)
+  if (st.defaultAt && !st.defaultUri && Date.now() - st.defaultAt < 60_000 && !/^x-rincon-queue:/.test(uri)) st.defaultUri = uri;
   const e = store[key];
   if (now === 'tv' || now === 'linein') return; // TV-Ton und Line-in sind bewusst gewählt, die lassen wir in Ruhe
   if (!started || !e?.playDefault || !e.defaultFav || Date.now() - (st.defaultAt ?? 0) < 20_000) return;
   if (!st.stopped && Date.now() - st.leftAt < DEFAULT_PAUSE_MS) return;
-  try { await startDefault(g, key); } catch (err) { console.error('Standard-Wiedergabe fehlgeschlagen:', err.message); }
+  try { await startDefault(g, key, uri); } catch (err) { console.error('Standard-Wiedergabe fehlgeschlagen:', err.message); }
 }
-async function startDefault(g, key) {
+async function startDefault(g, key, currentUri) {
   const title = entry(key).defaultFav;
   favCache.at = 0;
   const f = (await favorites(await topology())).find((x) => x.title === title);
   if (!f) throw Object.assign(new Error('Favorit nicht gefunden'), { status: 404 });
-  const st = sources.get(key); if (st) st.defaultAt = Date.now();
+  const st = sources.get(key);
+  // Läuft schon die Standard-Wiedergabe (wie gemerkt oder laut Favorit), einfach weiterlaufen lassen statt neu zu starten
+  if (currentUri && (currentUri === f.uri || (st?.defaultUri && currentUri === st.defaultUri))) return;
+  if (st) { st.defaultAt = Date.now(); st.defaultUri = null; }
   await playFav(g, f);
   console.log(`Standard-Wiedergabe „${title}“ in „${g.members.map((m) => m.name).join(' + ')}“`);
 }
@@ -171,7 +176,7 @@ export async function pollSources() {
     let st = sources.get(key);
     if (!st) { sources.set(key, { type: now, now, title: raw.title, cand: 0, idleSince: null, playing: raw.state === 'PLAYING', leftAt: Date.now(), stopped: false }); continue; } // erste Messung = Ausgangszustand, nichts anwenden
     st.now = now; st.title = raw.title;
-    await maybeStartDefault(g, key, st, raw.state, now);
+    await maybeStartDefault(g, key, st, raw.state, now, raw.uri);
     if (now == null) { st.idleSince ??= Date.now(); st.cand = 0; continue; }
     const changed = st.type !== now || (st.idleSince && Date.now() - st.idleSince > IDLE_MS);
     if (!changed) { st.idleSince = null; st.cand = 0; continue; }
