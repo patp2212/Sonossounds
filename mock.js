@@ -11,6 +11,9 @@ export const mock = {
   favorites: [{ id: 'FV:2/1', title: 'Deutschlandfunk', uri: 'x-rincon-mp3radio://dlf', meta: '' }, { id: 'FV:2/2', title: 'Klassik Radio', uri: 'x-rincon-mp3radio://klassik', meta: '' }],
   played: [],
   async play(group, fav) { this.played.push([group.coordinator, fav.title]); },
+  async transport(group, action) {
+    for (const m of action === 'stop' ? group.members : group.members.slice(0, 1)) { const id = speakers.find((x) => x.ip === m.ip).id; sources[id] = { uri: sources[id]?.uri ?? '', state: action === 'stop' ? 'STOPPED' : 'PLAYING' }; }
+  },
   async topology() {
     return layout.map((ids) => ({ coordinator: ids[0], members: ids.map((id) => { const { id: i, name, ip, sub, rear, rears } = speakers.find((s) => s.id === id); return { id: i, name, ip, hasSub: sub != null, hasRears: rear != null, rears: rears ?? 0 }; }) }));
   },

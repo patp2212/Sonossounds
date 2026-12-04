@@ -82,6 +82,14 @@ async function favorites(groups) {
 }
 const playFav = (g, f) => (useMock ? mock.play(g, f) : sonos.playFavorite(g, f));
 
+// Zustand übernehmen; kurz nach Play/Stop (hold) und bei TRANSITIONING den erwarteten Wert behalten, damit die Anzeige nicht zurückspringt
+function trackState(st, state) {
+  if (state === 'TRANSITIONING') return;
+  if (st.hold) { if (state === st.hold.state || Date.now() > st.hold.until) st.hold = null; else return; }
+  st.state = state;
+}
+const playState = (key) => ({ PLAYING: 'playing', PAUSED_PLAYBACK: 'paused', STOPPED: 'stopped' })[sources.get(key)?.state] ?? null;
+
 async function describe() {
   const groups = await topology();
   const cards = await Promise.all(groups.map(async (g) => {
@@ -114,7 +122,7 @@ async function describe() {
   }));
   const favs = await favorites(groups);
   const all = [...cards.map((c) => c.group), ...idle, ...cards.flatMap((c) => c.singles)];
-  for (const g of all) { const f = store[g.key]?.defaultFav; if (!g.member) g.defaultFav = f ?? null; g.playDefault = !!store[g.key]?.playDefault; }
+  for (const g of all) { const f = store[g.key]?.defaultFav; g.defaultFav = f ?? null; g.playDefault = !!store[g.key]?.playDefault; g.playState = g.inactive ? null : playState(g.key); }
   return { groups: all, favorites: favs.map((f) => f.title) };
 }
 // ── Quellen-Automatik ────────────────────────────────────────────────────────
@@ -161,21 +169,27 @@ async function startDefault(g, key, currentUri) {
   if (!f) throw Object.assign(new Error('Favorit nicht gefunden'), { status: 404 });
   const st = sources.get(key);
   // Läuft schon die Standard-Wiedergabe (wie gemerkt oder laut Favorit), einfach weiterlaufen lassen statt neu zu starten
-  if (currentUri && (currentUri === f.uri || (st?.defaultUri && currentUri === st.defaultUri))) return;
+  if (currentUri && (currentUri === f.uri || (st?.defaultUri && currentUri === st.defaultUri))) return false;
   if (st) { st.defaultAt = Date.now(); st.defaultUri = null; }
   await playFav(g, f);
   console.log(`Standard-Wiedergabe „${title}“ in „${g.members.map((m) => m.name).join(' + ')}“`);
+  return true;
 }
 
+let lastLayout = null;
 export async function pollSources() {
   const groups = await topology();
+  // Gruppenänderungen ins Log schreiben, damit sich nachvollziehen lässt, wer (App, Sonos, Routine) gruppiert hat
+  const layout = groups.map(nameKey).sort().join(' | ');
+  if (lastLayout != null && layout !== lastLayout) console.log(`Gruppierung geändert: ${layout}`);
+  lastLayout = layout;
   for (const g of groups) {
     const key = groupKey(g);
     let raw; try { raw = await readSource(g); } catch { continue; }
     const now = raw.state === 'PLAYING' ? sonos.classifySource(raw.uri) : null;
     let st = sources.get(key);
     if (!st) { sources.set(key, { type: now, now, title: raw.title, cand: 0, idleSince: null, playing: raw.state === 'PLAYING', leftAt: Date.now(), stopped: false }); continue; } // erste Messung = Ausgangszustand, nichts anwenden
-    st.now = now; st.title = raw.title;
+    st.now = now; st.title = raw.title; st.uri = raw.uri; trackState(st, raw.state);
     await maybeStartDefault(g, key, st, raw.state, now, raw.uri);
     if (now == null) { st.idleSince ??= Date.now(); st.cand = 0; continue; }
     const changed = st.type !== now || (st.idleSince && Date.now() - st.idleSince > IDLE_MS);
@@ -258,6 +272,23 @@ const routes = {
     const g = await findGroup(b.key);
     if (g.single) throw Object.assign(new Error('Nur für ganze Gruppen und einzelne Räume'), { status: 400 });
     await startDefault(g, b.key);
+    return { ok: true };
+  },
+  // Play/Stop der Karte. Play startet die Standard-Wiedergabe, wenn die Gruppe gestoppt war (oder > 1 h pausierte); sonst setzt es einfach fort
+  'POST /api/transport': async (b) => {
+    if (b.action !== 'play' && b.action !== 'stop') throw Object.assign(new Error('Unbekannte Aktion'), { status: 400 });
+    const g = await findGroup(b.key);
+    if (g.single) throw Object.assign(new Error('Nur für ganze Gruppen und einzelne Räume'), { status: 400 });
+    const st = sources.get(b.key);
+    const set = (state) => { if (st) { st.state = state; st.hold = { state, until: Date.now() + 8000 }; } };
+    if (b.action === 'stop') { await (useMock ? mock.transport(g, 'stop') : sonos.transport(g, 'stop')); set('STOPPED'); return { ok: true }; }
+    const title = entry(b.key).defaultFav;
+    const fresh = g.each || !st || st.stopped || Date.now() - st.leftAt > DEFAULT_PAUSE_MS;
+    if (g.each && !title) throw Object.assign(new Error('Keine Standard-Wiedergabe gewählt'), { status: 400 });
+    // Läuft der Standard schon (gleiche Quelle), startet startDefault nichts: dann genügt ein normales Play
+    const started = title && fresh && st?.state !== 'PLAYING' && await startDefault(g, b.key, st?.uri);
+    if (!started && !g.each) await (useMock ? mock.transport(g, 'play') : sonos.transport(g, 'play'));
+    set('PLAYING');
     return { ok: true };
   },
   // Eigene Gruppe anlegen (ohne Sonos-Gruppierung): Lautsprecher-IDs + Name; Presets hängen am ID-Schlüssel

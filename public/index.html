@@ -38,6 +38,7 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radiu
 .autorow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0}
 .autorow select{background:#1b1b27;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font:inherit;max-width:60%}
 .card.idle{opacity:.6}
+.tr{display:flex;gap:8px;margin:14px 0 0}.tr .chip{flex:1;padding:10px 0}
 .defrow{display:flex;align-items:center;gap:8px;margin:14px 0 0;color:var(--mute);font-size:14px}.defrow select{flex:1;min-width:0;background:#1b1b27;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font:inherit}.defrow .chip{padding:8px 14px}
 .newgrp{display:block;margin:6px auto 0}.pick{display:flex;align-items:center;gap:10px;padding:10px 0;color:var(--text);font-size:16px}.pick input{width:22px;height:22px}#grpName{width:100%;box-sizing:border-box;background:#1b1b27;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;margin:12px 0 4px}
 .msg{text-align:center;color:var(--mute);padding:40px 10px}
@@ -77,14 +78,14 @@ const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toas
 const T = {
   de: {
     search: 'Suche Lautsprecher …', none: 'Keine Lautsprecher gefunden.', help: 'Hilfe', close: 'Schließen', langName: 'Sprache',
-    group: (n) => `Gruppe · ${n} Lautsprecher`, idle: 'Gruppe · aktuell nicht gruppiert', defPlay: 'Standard', onPlay: 'Beim Play Standard starten (nach Stopp oder 1 h Pause)', defNone: 'keine Wiedergabe gewählt', defAria: 'Standard-Wiedergabe (Sonos-Favorit)', defPlayAria: 'Standard-Wiedergabe starten', newGroup: '+ Gruppe anlegen', grpTitle: 'Neue Gruppe', grpName: 'Name (optional, z. B. KWZ)', grpOk: 'Anlegen', cancel: 'Abbrechen', delGroup: 'Gruppe entfernen', delGroupConfirm: (n) => `Gruppe „${n}“ samt Presets entfernen?`, inGroup: 'Einzeln in der Gruppe', theater: 'Home-Theater', single: 'Einzelner Lautsprecher',
+    group: (n) => `Gruppe · ${n} Lautsprecher`, idle: 'Gruppe · aktuell nicht gruppiert', play: 'Play', stop: 'Stop', onPlay: 'Beim Play Standard starten (nach Stopp oder 1 h Pause)', defNone: 'keine Wiedergabe gewählt', defAria: 'Standard-Wiedergabe (Sonos-Favorit)', newGroup: '+ Gruppe anlegen', grpTitle: 'Neue Gruppe', grpName: 'Name (optional, z. B. KWZ)', grpOk: 'Anlegen', cancel: 'Abbrechen', delGroup: 'Gruppe entfernen', delGroupConfirm: (n) => `Gruppe „${n}“ samt Presets entfernen?`, inGroup: 'Einzeln in der Gruppe', theater: 'Home-Theater', single: 'Einzelner Lautsprecher',
     src: { tv: 'TV', radio: 'Radio', spotify: 'Spotify', linein: 'Line-in', other: 'Wiedergabe' },
     volume: 'Lautstärke', bass: 'Bass', treble: 'Höhen', sub: 'Sub', rear: 'Rears TV', rearMusic: 'Rears Musik', loudness: 'Loudness',
     save: '+ Speichern', promptName: (n) => `Name des Presets für „${n}“:`, overwrite: (n) => `Preset „${n}“ mit den aktuellen Werten überschreiben?`,
     auto: 'Automatik nach Quelle', off: 'aus', autoAria: (l) => `Preset bei ${l}`, del: (n) => `Preset „${n}“ löschen`, delConfirm: (n) => `„${n}“ löschen?`,
     helpTitle: 'So funktioniert Sonossounds',
     helpBody: [
-      ['Karten', 'Jede Karte steuert eine Gruppe oder einen einzelnen Lautsprecher. Räume, die in Sonos gruppiert sind, erscheinen als Gruppenkarte und zusätzlich einzeln („Einzeln in der Gruppe“). Pro Gruppe oder Raum wählst du einen Sonos-Favoriten als Standard-Wiedergabe; „▶ Standard“ startet ihn, auf Wunsch auch automatisch, wenn die Gruppe nach einem Stopp oder mehr als 1 h Pause wieder Play bekommt (bei einer nicht gruppierten Gruppe werden die Räume dafür zusammengelegt). Früher gebildete Gruppen, die gerade nicht gruppiert sind, bleiben abgeblendet sichtbar, und mit „+ Gruppe anlegen“ definierst du eigene Gruppen aus mehreren Räumen; ihre Presets wirken dann auf jeden Lautsprecher einzeln.'],
+      ['Karten', 'Jede Karte steuert eine Gruppe oder einen einzelnen Lautsprecher. Räume, die in Sonos gruppiert sind, erscheinen als Gruppenkarte und zusätzlich einzeln („Einzeln in der Gruppe“). Pro Gruppe oder Raum wählst du einen Sonos-Favoriten als Standard-Wiedergabe. Play und Stop steuern die Wiedergabe: Nach einem Stopp (oder mehr als 1 h Pause) startet Play den Standard, sonst setzt es fort; der Schalter „Beim Play Standard starten“ gilt auch für Play aus der Sonos-App (bei einer nicht gruppierten Gruppe werden die Räume dafür zusammengelegt). Früher gebildete Gruppen, die gerade nicht gruppiert sind, bleiben abgeblendet sichtbar, und mit „+ Gruppe anlegen“ definierst du eigene Gruppen aus mehreren Räumen; ihre Presets wirken dann auf jeden Lautsprecher einzeln.'],
       ['Presets', 'Antippen wendet ein Preset an (Lautstärke, Bass, Höhen, Loudness, Sub, Rears). Lange drücken überschreibt es mit den aktuellen Reglerwerten. „+ Speichern“ legt aus den aktuellen Werten ein neues Preset an; das aktive Preset lässt sich unten auf der Karte löschen.'],
       ['Regler', 'Regler wirken sofort und heben das aktive Preset auf. Die Lautstärke gilt bei einer Gruppe für alle Lautsprecher, auf einer Einzelkarte nur für diesen. Bei Home-Theater (Soundbar mit Sub und Rears) gibt es zusätzlich Sub sowie Rears TV und Rears Musik – die Pegel der Surround-Lautsprecher für TV-Ton und für Musik.'],
       ['Automatik nach Quelle', 'Wähle pro Quelle (TV, Radio, Spotify, Line-in) ein Preset, das automatisch angewendet wird, sobald die Quelle startet. Zuerst kommt das Preset der Gruppe, danach das des einzelnen Raums. Die Automatik läuft auf dem Server, also auch bei geschlossener Seite.'],
@@ -95,14 +96,14 @@ const T = {
   },
   en: {
     search: 'Looking for speakers …', none: 'No speakers found.', help: 'Help', close: 'Close', langName: 'Language',
-    group: (n) => `Group · ${n} speakers`, idle: 'Group · not currently grouped', defPlay: 'Default', onPlay: 'Start default on Play (after stop or 1 h pause)', defNone: 'no playback chosen', defAria: 'Default playback (Sonos favorite)', defPlayAria: 'Start default playback', newGroup: '+ Create group', grpTitle: 'New group', grpName: 'Name (optional, e.g. LDR)', grpOk: 'Create', cancel: 'Cancel', delGroup: 'Remove group', delGroupConfirm: (n) => `Remove group “${n}” with its presets?`, inGroup: 'Single speaker in group', theater: 'Home theater', single: 'Single speaker',
+    group: (n) => `Group · ${n} speakers`, idle: 'Group · not currently grouped', play: 'Play', stop: 'Stop', onPlay: 'Start default on Play (after stop or 1 h pause)', defNone: 'no playback chosen', defAria: 'Default playback (Sonos favorite)', newGroup: '+ Create group', grpTitle: 'New group', grpName: 'Name (optional, e.g. LDR)', grpOk: 'Create', cancel: 'Cancel', delGroup: 'Remove group', delGroupConfirm: (n) => `Remove group “${n}” with its presets?`, inGroup: 'Single speaker in group', theater: 'Home theater', single: 'Single speaker',
     src: { tv: 'TV', radio: 'Radio', spotify: 'Spotify', linein: 'Line-in', other: 'Playing' },
     volume: 'Volume', bass: 'Bass', treble: 'Treble', sub: 'Sub', rear: 'Rears TV', rearMusic: 'Rears music', loudness: 'Loudness',
     save: '+ Save', promptName: (n) => `Name of the preset for “${n}”:`, overwrite: (n) => `Overwrite preset “${n}” with the current values?`,
     auto: 'Automation by source', off: 'off', autoAria: (l) => `Preset for ${l}`, del: (n) => `Delete preset “${n}”`, delConfirm: (n) => `Delete “${n}”?`,
     helpTitle: 'How Sonossounds works',
     helpBody: [
-      ['Cards', 'Each card controls a group or a single speaker. Rooms grouped in Sonos show up as a group card and also individually (“Single speaker in group”). For each group or room you can pick a Sonos favorite as its default playback; “▶ Default” starts it, optionally also automatically when the group gets Play again after a stop or more than 1 h of pause (for a group that is not grouped, the rooms are joined first). Groups formed earlier that are not grouped right now stay visible, dimmed, and “+ Create group” defines your own groups from several rooms; their presets then apply to each speaker individually.'],
+      ['Cards', 'Each card controls a group or a single speaker. Rooms grouped in Sonos show up as a group card and also individually (“Single speaker in group”). For each group or room you can pick a Sonos favorite as its default playback. Play and Stop control playback: after a stop (or more than 1 h of pause) Play starts the default, otherwise it resumes; the “Start default on Play” switch also covers Play from the Sonos app (for a group that is not grouped, the rooms are joined first). Groups formed earlier that are not grouped right now stay visible, dimmed, and “+ Create group” defines your own groups from several rooms; their presets then apply to each speaker individually.'],
       ['Presets', 'Tap a preset to apply it (volume, bass, treble, loudness, sub, rears). Long-press to overwrite it with the current slider values. “+ Save” creates a new preset from the current values; the active preset can be deleted at the bottom of the card.'],
       ['Sliders', 'Sliders take effect immediately and clear the active preset. On a group, volume applies to all speakers; on a single-speaker card, only to that speaker. Home theater (soundbar with sub and rears) adds Sub plus Rears TV and Rears music – the levels of the surround speakers for TV sound and for music.'],
       ['Automation by source', 'Pick a preset per source (TV, radio, Spotify, line-in) that is applied automatically when that source starts. The group’s preset comes first, then the room’s own. Automation runs on the server, so it works even with this page closed.'],
@@ -110,7 +111,7 @@ const T = {
       ['Storage', 'Presets belong to the speaker (ID), not the room name: renaming it in the Sonos app changes nothing.'],
     ],
     errors: {
-      'Gruppe nicht gefunden (Gruppierung geändert?)': 'Group not found (grouping changed?)', 'Preset nicht gefunden': 'Preset not found', 'Name fehlt': 'Name missing', 'Unbekannte Quelle': 'Unknown source', 'Mindestens zwei Lautsprecher wählen': 'Pick at least two speakers', 'Unbekannter Lautsprecher': 'Unknown speaker', 'Keine Standard-Wiedergabe gewählt': 'No default playback chosen', 'Favorit nicht gefunden': 'Favorite not found', 'Nur für ganze Gruppen und einzelne Räume': 'Only for whole groups and single rooms',
+      'Gruppe nicht gefunden (Gruppierung geändert?)': 'Group not found (grouping changed?)', 'Preset nicht gefunden': 'Preset not found', 'Name fehlt': 'Name missing', 'Unbekannte Quelle': 'Unknown source', 'Mindestens zwei Lautsprecher wählen': 'Pick at least two speakers', 'Unbekannter Lautsprecher': 'Unknown speaker', 'Keine Standard-Wiedergabe gewählt': 'No default playback chosen', 'Favorit nicht gefunden': 'Favorite not found', 'Unbekannte Aktion': 'Unknown action', 'Nur für ganze Gruppen und einzelne Räume': 'Only for whole groups and single rooms',
       'Keine Sonos-Lautsprecher gefunden. Setze SONOS_IP=<ip> oder starte mit "npm run demo".': 'No Sonos speakers found. Set SONOS_IP=<ip> or start with "npm run demo".',
     },
   },
@@ -198,13 +199,23 @@ function card(g, favs = []) {
   sw.onclick = () => { cur.loudness = !cur.loudness; sw.setAttribute('aria-pressed', cur.loudness); send(); };
   card.append(el('div', { className: 'sw' }, t('loudness'), sw));
 
-  if (!g.member && favs.length) {
+  if (!g.member) {
+    const btns = {};
+    const mark = (state) => { btns.play.classList.toggle('on', state === 'playing'); btns.stop.classList.toggle('on', state === 'stopped'); };
+    const tr = (action, label) => {
+      const b = el('button', { className: 'chip', textContent: label });
+      // Sofort einfärben (optimistisch); der Server bestätigt oder korrigiert beim Nachladen
+      b.onclick = async () => { mark(action === 'play' ? 'playing' : 'stopped'); try { await api('/api/transport', { key: g.key, action }); } catch (e) { toast(errText(e.message)); } load(); };
+      return (btns[action] = b);
+    };
+    card.append(el('div', { className: 'tr' }, tr('play', '▶ ' + t('play')), tr('stop', '■ ' + t('stop'))));
+    mark(g.playState);
+  }
+  if (favs.length) {
     const opts = [...new Set([...(g.defaultFav ? [g.defaultFav] : []), ...favs])];
     const sel = el('select', { ariaLabel: t('defAria') }, el('option', { value: '' }, t('defNone')), ...opts.map((f) => el('option', { value: f, selected: g.defaultFav === f }, f)));
     sel.onchange = guard(async () => { await api('/api/default/set', { key: g.key, title: sel.value || null }); await load(); });
-    const play = el('button', { className: 'chip', textContent: '▶ ' + t('defPlay'), ariaLabel: t('defPlayAria'), disabled: !g.defaultFav });
-    play.onclick = guard(async () => { await api('/api/default/play', { key: g.key }); await load(); });
-    card.append(el('div', { className: 'defrow' }, sel, play));
+    card.append(el('div', { className: 'defrow' }, sel));
     if (g.defaultFav && !g.inactive) {
       const on = el('button', { ariaPressed: String(!!g.playDefault), ariaLabel: t('onPlay') });
       on.onclick = guard(async () => { await api('/api/default/set', { key: g.key, title: g.defaultFav, playDefault: on.getAttribute('aria-pressed') !== 'true' }); await load(); });

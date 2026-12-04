@@ -92,4 +92,11 @@ Date.now = () => realNow() + 180_000;
 mock.setSource('RINCON_A', 'x-sonos-htastream:RINCON_A:spdif', 'STOPPED'); await poll(1); mock.played.length = 0;
 mock.setSource('RINCON_A', 'x-sonos-htastream:RINCON_A:spdif', 'PLAYING'); await poll(2);
 assert.equal(mock.played.length, 0, 'TV-Ton startet keine Standard-Wiedergabe'); Date.now = realNow;
+// Play/Stop-Buttons
+mock.played.length = 0; Date.now = () => realNow() + 300_000;
+await api('/api/transport', { key, action: 'stop' }); ({ groups } = await api('/api/groups'));
+assert.equal(groups[0].playState, 'stopped', 'Stop wird angezeigt');
+await api('/api/transport', { key, action: 'play' }); ({ groups } = await api('/api/groups'));
+assert.equal(groups[0].playState, 'playing', 'Play wird angezeigt'); assert.equal(mock.played.length, 1, 'Play nach Stopp startet den Standard');
+Date.now = realNow;
 console.log('API ok'); server.close();

@@ -103,6 +103,12 @@ export async function playFavorite(group, fav) {
   }
   await soap(coord.ip, AVT, 'Play', { ...inst, Speed: 1 });
 }
+/** Play/Stop auf dem Koordinator; bei group.each (Räume ohne gemeinsame Gruppe) wirkt Stop auf jeden Raum. */
+export async function transport(group, action) {
+  const coord = group.members.find((m) => m.id === group.coordinator) ?? group.members[0];
+  if (action === 'stop') await Promise.all((group.each ? group.members : [coord]).map((m) => soap(m.ip, AVT, 'Stop', inst)));
+  else await soap(coord.ip, AVT, 'Play', { ...inst, Speed: 1 });
+}
 /** URI -> tv | spotify | linein | radio | other (null = nichts eingestellt) */
 export function classifySource(uri) {
   if (!uri) return null;
