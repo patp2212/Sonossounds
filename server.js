@@ -6,6 +6,8 @@ import * as sonos from './sonos.js';
 import { mock } from './mock.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
+// Zeitstempel vor jede Logzeile (nachvollziehen, wann was passiert ist)
+for (const m of ['log', 'error']) { const o = console[m].bind(console); console[m] = (...a) => o(new Date().toLocaleString('de-DE', { hour12: false }), ...a); }
 const PORT = Number(process.env.PORT ?? 3000);
 const DATA = process.env.SONOS_DATA ?? path.join(dir, 'presets.json');
 let useMock = process.env.SONOS_MOCK === '1';
